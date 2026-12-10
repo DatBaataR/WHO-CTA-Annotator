@@ -110,8 +110,29 @@
         <span>Automatically overwrite headers with top predictions upon annotation</span>
       </label>
       <div class="api-key-box">
-        <label for="input-api-key">Optional Gemini API Key (for live LLM escalation):</label>
-        <input type="password" id="input-api-key" placeholder="Uses GOOGLE_API_KEY env or local fallback if blank" class="input-text-sm" />
+        <label for="select-prompt-strategy">ArcheType-Gemini Prompting Strategy:</label>
+        <select id="select-prompt-strategy" class="select-sm">
+          <option value="column_wise">Column-Wise + Cross-Column Context (Default)</option>
+          <option value="table_wise">Table-Wise Batch JSON ([TARGET] / [CONTEXT ONLY])</option>
+        </select>
+      </div>
+      <div class="api-key-box">
+        <label for="input-llm-model" title="Type any exact Google Gemini model ID (including future releases) to send hybrid requests directly to that model">Gemini Model ID:</label>
+        <input type="text" id="input-llm-model" list="gemini-model-suggestions" value="gemini-4-argon" placeholder="e.g. gemini-4-argon, gemini-3.5-flash-lite" class="input-text-sm" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="api-key-box">
+        <label for="select-thinking-level">Thinking Level:</label>
+        <select id="select-thinking-level" class="select-sm">
+          <option value="medium" selected>Medium (Default)</option>
+          <option value="low">Low</option>
+          <option value="minimal">Minimal</option>
+          <option value="high">High</option>
+          <option value="none">None / Disabled</option>
+        </select>
+      </div>
+      <div class="api-key-box">
+        <label for="input-api-key">Gemini API Key (or set <code>GOOGLE_API_KEY</code> in <code>.env</code>):</label>
+        <input type="password" id="input-api-key" placeholder="Uses GOOGLE_API_KEY from .env if blank" class="input-text-sm" />
       </div>
     </div>
     <div id="preset-description" class="preset-description"></div>
@@ -128,22 +149,76 @@
       <button class="banner-close" onclick="document.getElementById('fallback-banner').classList.add('hidden')">&times;</button>
     </div>
 
-    <!-- Automatic Symptoms Column Prompt Banner -->
-    <div id="symptoms-prompt-banner" class="banner banner-symptom hidden">
+    <!-- Gemini API / Model Warning Notice -->
+    <div id="llm-error-banner" class="banner banner-warn hidden">
       <div class="banner-content">
-        <span class="symptom-badge">&#128138; Symptoms Column Detected</span>
-        <span id="symptoms-prompt-text">
-          A <strong>Symptoms</strong> column was identified in this dataset. Would you like to run the Multilingual NER + Fuzzy Clustering Symptom Extraction Pipeline to generate normalized boolean symptom columns?
-        </span>
+        <strong>&#9888; Gemini API Notice:</strong>
+        <span id="llm-error-text"></span>
       </div>
-      <div class="banner-actions">
-        <button id="btn-open-symptom-modal" class="btn btn-symptom">
-          &#10024; Preview &amp; Extract Symptom Columns
-        </button>
-        <button id="btn-Quick-add-symptom" class="btn btn-outline-dark btn-sm">
-          + Add Custom Symptom Column
-        </button>
+      <button class="banner-close" onclick="document.getElementById('llm-error-banner').classList.add('hidden')">&times;</button>
+    </div>
+
+    <!-- Subtle, Non-Invasive Symptom Extraction Recommendation Strip -->
+    <div id="symptom-recommendation-bar" class="rec-strip hidden">
+      <div class="rec-strip-left">
+        <span class="rec-pill">&#128161; Suggestion</span>
+        <span id="symptom-rec-text" class="rec-text"></span>
+        <div id="symptom-rec-chips" class="rec-chips"></div>
       </div>
+      <div class="rec-strip-actions">
+        <button id="btn-rec-locate" class="btn btn-ghost btn-sm" title="Scroll the table to the suggested Symptoms column">
+          Locate in Table
+        </button>
+        <button id="btn-rec-preview" class="btn btn-symptom-soft btn-sm" title="Preview extracted boolean symptom columns inline in the table">
+          Preview Split in Table
+        </button>
+        <button id="btn-rec-dismiss" class="banner-close" title="Dismiss recommendation (column remains marked in the table)">&times;</button>
+      </div>
+    </div>
+
+    <!-- Docked Inline Symptom Split Review Bar (visible only while verifying an inline preview in the table) -->
+    <div id="symptom-review-bar" class="review-bar hidden">
+      <div class="review-bar-top">
+        <div class="review-bar-info">
+          <span class="review-badge">&#10024; Verifying Symptom Split</span>
+          <span id="review-bar-title" class="review-title"></span>
+          <span id="review-bar-meta" class="review-meta"></span>
+          <button id="btn-toggle-unmatched" class="unmatched-pill hidden" title="Inspect rows that had text but no extracted symptoms"></button>
+        </div>
+        <div class="review-bar-primary-actions">
+          <label class="checkbox-label review-replace-chk" title="Replace the original Symptoms column at its exact position in the table">
+            <input type="checkbox" id="chk-drop-orig-symptoms" checked />
+            <span>Replace original column in place</span>
+          </label>
+          <button id="btn-cancel-symptom-review" class="btn btn-secondary btn-sm">Cancel</button>
+          <button id="btn-apply-symptom-review" class="btn btn-primary btn-sm">
+            &#10003; Apply Split
+          </button>
+        </div>
+      </div>
+
+      <div class="review-bar-controls">
+        <div class="review-filter-group">
+          <span class="review-ctrl-label">Rows:</span>
+          <button id="btn-filter-all" class="filter-chip active" data-filter="all">All preview rows</button>
+          <button id="btn-filter-nonempty" class="filter-chip" data-filter="nonempty">Non-empty source rows</button>
+          <button id="btn-filter-unmatched" class="filter-chip hidden" data-filter="unmatched">Unmatched only</button>
+        </div>
+
+        <div class="review-select-group">
+          <button id="btn-sym-select-all" class="btn btn-ghost btn-xs">Select All</button>
+          <button id="btn-sym-deselect-all" class="btn btn-ghost btn-xs">Deselect All</button>
+          <span id="symptom-count-summary" class="symptom-count-summary"></span>
+        </div>
+
+        <div class="review-add-group">
+          <input type="text" id="input-new-symptom-inline" placeholder="Add custom symptom (e.g. fever, rash)..." class="input-text-xs" />
+          <button id="btn-add-symptom-inline" class="btn btn-outline btn-xs">+ Preview Custom</button>
+        </div>
+      </div>
+
+      <!-- Optional Collapsible Unmatched Rows Drawer -->
+      <div id="unmatched-drawer" class="unmatched-drawer hidden"></div>
     </div>
   </div>
 
@@ -184,11 +259,11 @@
           </div>
           <div class="f-card">
             <h4>2. Effortless Prediction Overrides &amp; Ctrl+Z</h4>
-            <p>One-click accept/decline badges, searchable dropdowns over all 73 WHO semantic classes, top-3 confidence alternatives, inline header editing, and instant <strong>Ctrl + Z</strong> undo history.</p>
+            <p>One-click accept/decline badges, searchable dropdowns over all 73 WHO semantic classes, top-4 confidence alternatives, inline header editing, and instant <strong>Ctrl + Z</strong> undo history.</p>
           </div>
           <div class="f-card">
-            <h4>3. Automated Symptom Extraction Pipeline</h4>
-            <p>Automatically prompts when a <code>Symptoms</code> column is detected, previews all extracted <code>symptom: &lt;name&gt;</code> boolean columns, and lets you remove or add custom symptom columns with one click.</p>
+            <h4>3. In-Table Symptom Split Suggestions</h4>
+            <p>Marks detected <code>Symptoms</code> columns directly in the table, previews extracted <code>symptom: &lt;name&gt;</code> boolean columns side-by-side with original values for verification, and replaces the column in place.</p>
           </div>
         </div>
       </div>
@@ -203,53 +278,7 @@
     </div>
   </main>
 
-  <!-- Modal 1: Symptom Extraction Pipeline Interactive Preview & Editor -->
-  <div id="symptom-modal" class="modal-backdrop hidden">
-    <div class="modal-dialog modal-lg">
-      <div class="modal-header">
-        <div>
-          <h3>&#128138; Symptom Extraction Pipeline — Generated Columns Preview</h3>
-          <p id="symptom-modal-subtitle" class="modal-subtitle">
-            Review the boolean symptom columns extracted via Coded-Data Bypass, M2M100 Translation, BIOES Medical NER, SpaCy Lemmatization, and Fuzzy Clustering (&gt;85%).
-          </p>
-        </div>
-        <button id="btn-close-symptom-modal" class="modal-close">&times;</button>
-      </div>
-
-      <div class="modal-body">
-        <div class="symptom-controls-bar">
-          <div class="symptom-bulk-select">
-            <button id="btn-sym-select-all" class="btn btn-secondary btn-sm">Select All</button>
-            <button id="btn-sym-deselect-all" class="btn btn-secondary btn-sm">Deselect All</button>
-            <span id="symptom-count-summary" class="symptom-count-summary"></span>
-          </div>
-
-          <div class="symptom-add-inline">
-            <input type="text" id="input-new-symptom-modal" placeholder="Add custom symptom (e.g. headache, rash)..." class="input-text-sm" />
-            <button id="btn-add-symptom-modal" class="btn btn-outline btn-sm">+ Add Symptom Column</button>
-          </div>
-        </div>
-
-        <div id="symptom-chips-container" class="symptom-chips-container"></div>
-
-        <div class="symptom-modal-options">
-          <label class="checkbox-label">
-            <input type="checkbox" id="chk-drop-orig-symptoms" checked />
-            <span>Replace original <code>Symptoms</code> column with the selected boolean symptom columns</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button id="btn-cancel-symptom-modal" class="btn btn-secondary">Cancel</button>
-        <button id="btn-apply-symptom-modal" class="btn btn-primary">
-          &#10003; Apply Selected Symptom Columns
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal 2: Quick Add Custom Symptom Column -->
+  <!-- Quick Add Custom Symptom Column Modal (manual user action from toolbar) -->
   <div id="add-col-modal" class="modal-backdrop hidden">
     <div class="modal-dialog modal-sm">
       <div class="modal-header">
@@ -285,6 +314,10 @@
       <div class="spinner"></div>
       <div id="loading-title" class="loading-title">Running Hybrid Ensemble Inference...</div>
       <div id="loading-subtitle" class="loading-subtitle">Evaluating column representations and table-level context</div>
+      <div id="loading-progress-wrap" class="loading-progress-wrap hidden">
+        <div id="loading-progress-bar" class="loading-progress-bar"></div>
+      </div>
+      <button id="btn-cancel-loading" class="btn btn-secondary btn-sm loading-cancel-btn hidden">Cancel</button>
     </div>
   </div>
 
@@ -293,6 +326,8 @@
 
   <!-- Datalist of all 73 WHO Semantic Classes for instant search/autocomplete -->
   <datalist id="who-semantic-classes"></datalist>
+  <!-- Datalist of suggested Gemini models (users can still type any exact future model ID) -->
+  <datalist id="gemini-model-suggestions"></datalist>
 
   <script src="/static/app.js"></script>
 </body>

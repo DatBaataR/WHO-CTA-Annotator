@@ -1,10 +1,15 @@
 ﻿__pycache__/
 *.py[cod]
 *$py.class
+*.bak
 .env
 .venv/
 venv/
 env/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 build/
 dist/
 *.spec
@@ -14,4 +19,5 @@ dist/
 checkpoints_reca/*.pkl
 checkpoints_reca/*.pt
 checkpoints_reca/*.bin
+checkpoints_reca/*.zip
 models/

@@ -76,9 +76,11 @@ FOLD_OPTIMAL_RF_PARAMS = {
 }
 
 
-def build_pruned_rf_pipeline(fold_idx=0):
+def build_pruned_rf_pipeline(fold_idx=0, random_state=None):
     """Constructs the pruned 10,004-dim Random Forest pipeline with optimal fold hyperparameters."""
     clf_params = FOLD_OPTIMAL_RF_PARAMS.get(fold_idx, FOLD_OPTIMAL_RF_PARAMS[0]).copy()
+    if random_state is not None:
+        clf_params["random_state"] = int(random_state)
 
     word_vectorizer = TfidfVectorizer(
         analyzer="word",

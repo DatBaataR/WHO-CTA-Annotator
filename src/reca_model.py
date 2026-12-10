@@ -63,9 +63,8 @@ else:
 
 def find_reca_checkpoint_files(base_dir=None, data_fold=0):
     """
-    Searches for RECA checkpoint files (.pkl) in:
-      1. <base_dir>/checkpoints_reca/
-      2. Sibling repo G:\CTA\RECA-paper\Semtab\checkpoints_new_labels/ (if present)
+    Searches for RECA checkpoint files (.pkl) inside `<base_dir>/checkpoints_reca/`
+    (and any immediate subdirectory inside it, in case a downloaded .zip extracted into a subfolder).
     For inference on new unseen tables, defaults to the 5 ensemble members of fold 0
     (or all available checkpoints if specified).
     """
@@ -73,7 +72,6 @@ def find_reca_checkpoint_files(base_dir=None, data_fold=0):
     if base_dir:
         candidate_dirs.append(os.path.join(base_dir, "checkpoints_reca"))
     candidate_dirs.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "checkpoints_reca")))
-    candidate_dirs.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "RECA-paper", "Semtab", "checkpoints_new_labels")))
 
     # Expand candidate_dirs to also include any 1-level subdirectories inside checkpoints_reca/
     # (in case the user extracts a Google Drive .zip that creates a subfolder)
@@ -218,4 +216,3 @@ class RECAEnsemblePredictor:
                 "num_different_answers": num_diff,
             })
         return results
-

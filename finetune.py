@@ -80,6 +80,14 @@ def setup_seed(seed=20):
             torch.backends.cudnn.deterministic = True
 
 
+def _backup_if_exists(filepath):
+    """Creates a .bak backup copy of an existing checkpoint before overwriting in-place."""
+    if os.path.isfile(filepath):
+        bak_path = filepath + ".bak"
+        shutil.copy2(filepath, bak_path)
+        print(f"  -> Backed up existing checkpoint to {bak_path}")
+
+
 def resolve_label_to_id(raw_label, vocab, lower_to_id):
     """Maps either an integer ID ('4') or class name ('Adm1' or 'District (Adm1)') to 0..73."""
     s = str(raw_label).strip()
@@ -99,7 +107,7 @@ def resolve_label_to_id(raw_label, vocab, lower_to_id):
         inner = m.group(1).strip().lower()
         if inner in lower_to_id:
             return lower_to_id[inner]
-    # Check 'symptom: <name>' -> maps to 'Symptom' (ID 57) if present
+    # Check 'symptom: <name>' -> maps to 'Symptom' (ID 67) if present
     if s.lower().startswith("symptom:") and "symptom" in lower_to_id:
         return lower_to_id["symptom"]
     return None
@@ -205,6 +213,7 @@ def finetune_reca_ensemble(
     batch_size=8,
     early_stop_patience=4,
     freeze_bert_layers=0,
+    backup_existing=False,
 ):
     """
     Continually fine-tunes the 5 RECA ensemble members in `checkpoints_reca/`
@@ -307,6 +316,7 @@ def finetune_reca_ensemble(
         best_val_loss = float("inf")
         no_improve = 0
         save_path = os.path.join(output_dir, f"semtab-RECA-finetune_dataFold_0_origFold_{member_idx}.pkl")
+        backed_up = False
 
         for epoch in range(1, epochs + 1):
             model.train()
@@ -358,6 +368,9 @@ def finetune_reca_ensemble(
 
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
+                    if backup_existing and not backed_up:
+                        _backup_if_exists(save_path)
+                        backed_up = True
                     torch.save(model.state_dict(), save_path)
                     no_improve = 0
                     print(f"    -> Saved improved checkpoint to {save_path}")
@@ -368,6 +381,9 @@ def finetune_reca_ensemble(
                         break
             else:
                 print(f"  Epoch {epoch:02d} | Train Loss: {avg_train_loss:.4f}")
+                if backup_existing and not backed_up:
+                    _backup_if_exists(save_path)
+                    backed_up = True
                 torch.save(model.state_dict(), save_path)
 
         del model
@@ -381,6 +397,7 @@ def retrain_rf_substitute(
     new_df,
     output_dir,
     combine_with_existing_Csv=None,
+    backup_existing=False,
 ):
     """
     Trains and compresses the 5-fold Pruned Random Forest substitute models (`rf_hybrid_fold_0..4.pkl`).
@@ -403,6 +420,8 @@ def retrain_rf_substitute(
         pipeline = build_pruned_rf_pipeline(fold_idx=fold_idx, random_state=42 + fold_idx)
         pipeline.fit(X_all, y_all)
         out_path = os.path.join(output_dir, f"rf_hybrid_fold_{fold_idx}.pkl")
+        if backup_existing:
+            _backup_if_exists(out_path)
         joblib.dump(pipeline, out_path, compress=3)
         size_mb = os.path.getsize(out_path) / (1024 * 1024)
         print(f"  -> Saved fold {fold_idx} RF checkpoint: {out_path} ({size_mb:.2f} MB)")
@@ -499,6 +518,7 @@ def main():
             lr=args.lr,
             batch_size=args.batch_size,
             freeze_bert_layers=args.freeze_bert_layers,
+            backup_existing=args.in_place,
         )
 
     if args.model in ("rf", "both"):
@@ -510,9 +530,9 @@ def main():
         retrain_rf_substitute(
             new_df=full_df,
             output_dir=rf_out,
+            backup_existing=args.in_place,
         )
 
 
 if __name__ == "__main__":
     main()
-
