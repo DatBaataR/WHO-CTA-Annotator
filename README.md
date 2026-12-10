@@ -131,7 +131,7 @@ python setup_models.py
 
 #### B. Download Fine-Tuned RECA Ensemble Checkpoints (`checkpoints_reca/`)
 Because the 5 fine-tuned RECA (`KREL`) checkpoints are **~639 MB each** (~3.2 GB total), they are hosted on **Google Drive**:
-1. Download the 5 ensemble checkpoint files from Google Drive (`[Insert Your Google Drive Link Here]`):
+1. Download the 5 ensemble checkpoint files from [Google Drive](https://drive.google.com/drive/folders/12CYEIKzl0hNPiYFFIqB9GqGcPFzCsJW1?usp=drive_link):
    - `semtab-RECA-finetune_dataFold_0_origFold_1.pkl`
    - `semtab-RECA-finetune_dataFold_0_origFold_2.pkl`
    - `semtab-RECA-finetune_dataFold_0_origFold_3.pkl`
